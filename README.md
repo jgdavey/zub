@@ -471,18 +471,7 @@ commands; everything those would do is the `usage` binary's job here.
 
 ## Roadmap
 
-- [x] Provide a script to convert script headers from old to new format
-- [x] Bring completion scripts over during scaffold
-- [x] Add an example script (bash?) during scaffold
-- [x] Handle namespaced commands
-- [x] scaffold: overwrite existing
-- [x] Set up CI building
-- [x] Add dynamic help support (calling `<name> <sub> --help` instead of front-matter)
-- [x] scaffold: allow custom root path
-- [x] Improve documentation on custom completions
-- [x] Optional integration with usage specs
-- [ ] (possibly) Cache indexed commands (if perf becomes an issue)
-- [ ] (possibly) static completion in front-matter?
+See `ROADMAP.md`
 
 ## License
 
