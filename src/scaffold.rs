@@ -3,8 +3,6 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use crate::config::Config;
-
 /// How `create_program` treats generated files that already exist.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -41,14 +39,7 @@ pub fn create_program(
     fs::create_dir_all(target.join("completions"))?;
     fs::create_dir_all(target.join("share"))?;
 
-    let config = Config {
-        name: name.to_string(),
-        root: None,
-        command_roots: None,
-        version: None,
-        description: Some("your description".to_string()),
-    };
-    let yaml = yaml_serde::to_string(&config).map_err(|e| io::Error::other(e.to_string()))?;
+    let yaml = config_file(name)?;
     write_generated(
         &target.join("zub.yml"),
         yaml.as_bytes(),
@@ -140,6 +131,18 @@ const ZSH_SHARED_COMPLETER: &str = include_str!("templates/completion-shared.zsh
 const ZSH_PER_PROGRAM: &str = include_str!("templates/completion-program.zsh");
 const BASH_COMPLETION: &str = include_str!("templates/completion.bash");
 const EXAMPLE_COMMAND: &str = include_str!("templates/example-command.sh");
+const CONFIG_FILE: &str = include_str!("templates/zub.yml");
+
+/// The program's `zub.yml`: its `name`, with the optional keys present only as
+/// commented-out examples, so no placeholder value leaks into `help`. The name
+/// is serialized as a YAML scalar (quoted if it needs to be) for the `name:`
+/// line, and substituted verbatim into the comments.
+fn config_file(name: &str) -> io::Result<String> {
+    let scalar = yaml_serde::to_string(name).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(CONFIG_FILE
+        .replace("@NAME_YAML@", scalar.trim_end())
+        .replace("@NAME@", name))
+}
 
 /// The per-program zsh file (`completions/_<name>`). Carries the literal name
 /// in its `#compdef` tag and filename; the body delegates to the shared
@@ -185,9 +188,31 @@ mod tests {
         assert!(target.join("completions").is_dir());
         assert!(target.join("share").is_dir());
 
-        let cfg = fs::read_to_string(target.join("zub.yml")).unwrap();
-        assert!(cfg.contains("name: rush"));
-        assert!(!cfg.contains("root"));
+        let cfg = crate::config::load(&target.join("zub.yml")).unwrap();
+        assert_eq!(cfg.name, "rush");
+        // Optional keys are only commented-out examples: no placeholder
+        // description (or anything else) is actually set.
+        assert_eq!(cfg.root, None);
+        assert_eq!(cfg.command_roots, None);
+        assert_eq!(cfg.version, None);
+        assert_eq!(cfg.description, None);
+    }
+
+    #[test]
+    fn config_file_quotes_names_yaml_would_misread() {
+        for name in ["rush", "yes", "123", "a: b", "#x"] {
+            let yaml = config_file(name).unwrap();
+            let cfg: crate::config::Config = yaml_serde::from_str(&yaml).unwrap();
+            assert_eq!(cfg.name, name);
+        }
+    }
+
+    #[test]
+    fn config_file_comments_document_the_default_command_roots() {
+        let yaml = config_file("rush").unwrap();
+        assert!(yaml.contains("#   - $ZUB_ROOT/libexec"));
+        assert!(yaml.contains("#   - $ZUB_USER_ROOT/libexec"));
+        assert!(yaml.contains("#   - $ZUB_LOCAL_ROOT/libexec"));
     }
 
     #[test]

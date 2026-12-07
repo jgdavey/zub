@@ -55,7 +55,7 @@ Open improvement opportunities, grouped by who they affect. Items marked
 
 - [ ] Hide plumbing built-ins from `help` listings: `completions` exists only
       for the completion scripts. Add a `hidden` flag to `Builtin`.
-- [ ] The scaffold's placeholder description shows up in `help` as
+- [x] The scaffold's placeholder description shows up in `help` as
       `rush - your description`. Leave `description` out, or comment it out,
       in the generated `zub.yml`.
 - [ ] `new` templates hardcode `usage: <program> <command>`; use `$0` so

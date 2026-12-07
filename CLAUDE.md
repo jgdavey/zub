@@ -62,7 +62,7 @@ A command whose front-matter sets `eval: true` is a shell-eval command (its stdo
 
 ### Scaffold templates (`src/templates/`)
 
-The scaffolded shell files live as real, lint-able files in `src/templates/`, embedded at compile time via `include_str!`. The `@NAME@` sentinel is replaced with the program name. Edit these files directly — not escaped Rust string literals. The zsh completer is name-agnostic (reads `$service`); only the per-program `_<name>` and `<name>.bash` carry the literal name.
+The scaffolded files (shell scripts and the commented `zub.yml`) live as real, lint-able files in `src/templates/`, embedded at compile time via `include_str!`. The `@NAME@` sentinel is replaced with the program name verbatim; `zub.yml`'s `name:` line uses `@NAME_YAML@`, the name serialized as a YAML scalar so names like `yes` or `a: b` stay strings. Edit these files directly — not escaped Rust string literals. The zsh completer is name-agnostic (reads `$service`); only the per-program `_<name>` and `<name>.bash` carry the literal name.
 
 ### `migrate-frontmatter` (`scripts/`)
 

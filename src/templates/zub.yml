@@ -1,0 +1,14 @@
+name: @NAME_YAML@
+
+# Optional: shown as the first line of `@NAME@ help`.
+# version: 0.1.0
+# description: A one-line description of @NAME@
+
+# Optional: where subcommands are collected, lowest precedence first (a later
+# root overrides an earlier one). These are the defaults: the program's own
+# commands, then your per-user ones (~/.local/@NAME@/libexec), then the nearest
+# project-local .@NAME@ directory above the current one.
+# command_roots:
+#   - $ZUB_ROOT/libexec
+#   - $ZUB_USER_ROOT/libexec
+#   - $ZUB_LOCAL_ROOT/libexec
