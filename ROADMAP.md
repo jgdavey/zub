@@ -92,7 +92,7 @@ Open improvement opportunities, grouped by who they affect. Items marked
       metadata on demand (e.g. a `OnceCell` per `Command`). This makes normal
       runs cheap, fixes the warning noise above, and likely makes the README's
       "cache indexed commands" item unnecessary.
-- [ ] **Stop changing the process environment.** `env_setup::apply` and
+- [x] **Stop changing the process environment.** `env_setup::apply` and
       `completions::run` call `env::set_var`, which is `unsafe` in edition 2024
       and blocks that migration. Build an env map and pass it to each child via
       `Command::env`.

@@ -160,7 +160,7 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
 mod tests {
     use super::*;
     use crate::command_meta::FrontMatter;
-    use crate::identity::{fixture, Identity};
+    use crate::identity::{Identity, fixture};
     use crate::index::{self, Index};
 
     fn ctx() -> (Identity, Index) {

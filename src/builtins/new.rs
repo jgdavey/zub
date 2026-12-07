@@ -168,7 +168,7 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::identity::{fixture, CommandRoot};
+    use crate::identity::{CommandRoot, fixture};
     use crate::index::Index;
     use std::path::Path;
     use tempfile::tempdir;

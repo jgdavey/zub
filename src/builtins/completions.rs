@@ -1,6 +1,6 @@
 use crate::builtins;
 use crate::builtins::Context;
-use crate::index::{exec_or_report, Resolution};
+use crate::index::{Resolution, exec_or_report};
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
@@ -124,15 +124,16 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
             } else {
                 String::new()
             };
-            env::set_var("COMP_LASTARG", &last);
-            env::set_var("COMP_PENULT", &penult);
-            let mut exec_args = vec!["--complete".to_string()];
-            exec_args.extend(args);
             let mut cmd = Command::new(&path);
-            cmd.args(&exec_args);
-            exec_or_report(cmd, &ctx.identity.name, "completion")
+            cmd.arg("--complete")
+                .args(&args)
+                .env("COMP_LASTARG", &last)
+                .env("COMP_PENULT", &penult);
+            exec_or_report(cmd, ctx.identity, "completion")
         }
-        CompAction::UsageComplete { path, words, cword } => usage_complete(&path, &words, cword),
+        CompAction::UsageComplete { path, words, cword } => {
+            usage_complete(ctx.identity, &path, &words, cword)
+        }
         CompAction::Children(resolutions) => {
             for resolution in resolutions {
                 print_resolution(resolution);
@@ -152,8 +153,16 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
 /// successful run with no candidates returns 0 (no completions).
 ///
 /// [`COMPLETION_FALLBACK`]: crate::exit_codes::COMPLETION_FALLBACK
-fn usage_complete(path: &std::path::Path, words: &[String], cword: usize) -> i32 {
+fn usage_complete(
+    identity: &crate::identity::Identity,
+    path: &std::path::Path,
+    words: &[String],
+    cword: usize,
+) -> i32 {
     let mut cmd = Command::new("usage");
+    // `usage` may run the spec's completion commands, which expect the
+    // program's identity just as the script itself would.
+    crate::env_setup::apply(identity, &mut cmd);
     cmd.arg("complete-word")
         .arg("--shell")
         .arg("zsh")

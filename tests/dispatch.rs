@@ -527,6 +527,70 @@ fn relative_root_resolves_against_config_dir() {
 }
 
 #[test]
+fn subcommand_sees_identity_and_can_reenter_zub() {
+    let tree = program_tree("rush");
+    let bin = env!("CARGO_BIN_EXE_zub");
+    // `zub` re-entered by name, found via PATH, configured by ZUB_CONFIG alone.
+    let bin_dir = Path::new(bin).parent().unwrap();
+    write_cmd(
+        tree.path(),
+        "ident",
+        "#!/bin/sh\necho \"$ZUB_INSTANCE|$ZUB_ROOT|$ZUB_CONFIG\"\nzub hi\n",
+    );
+    let out = Command::new(bin)
+        .arg("-C")
+        .arg(config_path(tree.path()))
+        .arg("ident")
+        .env_remove("ZUB_CONFIG")
+        .env("PATH", bin_dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let root = tree.path().canonicalize().unwrap();
+    let expected = format!(
+        "rush|{}|{}\nhello-from-hi",
+        root.display(),
+        root.join("zub.yml").display()
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
+}
+
+#[test]
+fn completion_delegate_sees_comp_vars() {
+    let tree = program_tree("rush");
+    write_cmd(
+        tree.path(),
+        "deploy",
+        "#!/bin/sh\n#@ complete: true\n\
+         if [ \"$1\" = --complete ]; then\n\
+           echo \"last=[$COMP_LASTARG] penult=[$COMP_PENULT] root=[$ZUB_ROOT]\"\n\
+           exit 0\n\
+         fi\n",
+    );
+    let bin = env!("CARGO_BIN_EXE_zub");
+    let out = Command::new(bin)
+        .arg("-C")
+        .arg(config_path(tree.path()))
+        .args(["completions", "deploy", "--region", "us"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let root = tree.path().canonicalize().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("last=[us] penult=[--region] root=[{}]", root.display())
+    );
+}
+
+#[test]
 fn subcommand_sees_zub_local_root() {
     let tree = program_tree("rush");
     let work = workspace("rush", "where", "#!/bin/sh\necho \"$ZUB_LOCAL_ROOT\"\n");

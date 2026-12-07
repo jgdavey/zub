@@ -361,11 +361,15 @@ mod tests {
         })
         .unwrap();
 
-        assert!(fs::read_to_string(target.join("zub.yml"))
-            .unwrap()
-            .contains("name: rush"));
-        assert!(fs::read_to_string(target.join("libexec").join("who"))
-            .unwrap()
-            .contains("#@ summary:"));
+        assert!(
+            fs::read_to_string(target.join("zub.yml"))
+                .unwrap()
+                .contains("name: rush")
+        );
+        assert!(
+            fs::read_to_string(target.join("libexec").join("who"))
+                .unwrap()
+                .contains("#@ summary:")
+        );
     }
 }

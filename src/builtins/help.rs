@@ -1,5 +1,6 @@
 use crate::builtins::Context;
-use crate::index::{exec_or_report, Command, Namespace, Resolution};
+use crate::identity::Identity;
+use crate::index::{Command, Namespace, Resolution, exec_or_report};
 use std::env;
 use std::io::Write;
 use std::process::Command as ProcessCommand;
@@ -124,12 +125,12 @@ fn render_detail(doc: Doc) -> Option<String> {
     if let Some(summary) = doc.summary {
         out.push_str(&format!("Summary: {summary}\n"));
     }
-    if let Some(help) = doc.help {
-        if !help.trim().is_empty() {
-            out.push('\n');
-            out.push_str(help.trim_end());
-            out.push('\n');
-        }
+    if let Some(help) = doc.help
+        && !help.trim().is_empty()
+    {
+        out.push('\n');
+        out.push_str(help.trim_end());
+        out.push('\n');
     }
     Some(out)
 }
@@ -206,7 +207,7 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
                 None => return crate::exit_codes::FAILURE,
             };
             match dynamic {
-                Some(command) => run_dynamic_help(command, &ctx.identity.name, printed),
+                Some(command) => run_dynamic_help(command, ctx.identity, printed),
                 None => 0,
             }
         }
@@ -219,7 +220,7 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
 /// text is flushed first, then the current process is replaced with the command
 /// (its `--help` output and exit code become the process's) — `help` is always
 /// the final action, so exec rather than spawn-and-wait is fine.
-fn run_dynamic_help(command: &Command, program: &str, printed: bool) -> i32 {
+fn run_dynamic_help(command: &Command, identity: &Identity, printed: bool) -> i32 {
     if printed {
         println!();
     }
@@ -227,14 +228,14 @@ fn run_dynamic_help(command: &Command, program: &str, printed: bool) -> i32 {
     let _ = std::io::stdout().flush();
     let mut cmd = ProcessCommand::new(&command.path);
     cmd.arg("--help");
-    exec_or_report(cmd, program, &format!("{} --help", command.path.display()))
+    exec_or_report(cmd, identity, &format!("{} --help", command.path.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::command_meta::FrontMatter;
-    use crate::identity::{fixture, Identity};
+    use crate::identity::{Identity, fixture};
     use crate::index::{self, Index};
 
     fn ctx() -> (Identity, Index) {

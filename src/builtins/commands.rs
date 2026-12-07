@@ -1,5 +1,5 @@
-use crate::builtins::Context;
 use crate::builtins::BUILTINS;
+use crate::builtins::Context;
 use std::collections::BTreeSet;
 
 /// Build the command-name list honoring the `--eval` / `--no-eval` filters.
@@ -47,7 +47,7 @@ pub fn complete(args: &[String], _ctx: &Context) -> i32 {
 mod tests {
     use super::*;
     use crate::command_meta::FrontMatter;
-    use crate::identity::{fixture, Identity};
+    use crate::identity::{Identity, fixture};
     use crate::index::{self, Index};
 
     fn ctx_with(names: &[&str]) -> (Identity, Index) {

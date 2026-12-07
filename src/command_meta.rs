@@ -190,14 +190,14 @@ fn strip_marker(line: &str, known: &Option<String>) -> Option<(String, String)> 
 fn extract_block<I: Iterator<Item = String>>(mut lines: I) -> (Option<String>, String) {
     let mut current = lines.next();
     let mut interpreter = None;
-    if let Some(first) = &current {
-        if let Some(rest) = first.strip_prefix("#!") {
-            let rest = rest.trim();
-            if !rest.is_empty() {
-                interpreter = Some(rest.to_string());
-            }
-            current = lines.next();
+    if let Some(first) = &current
+        && let Some(rest) = first.strip_prefix("#!")
+    {
+        let rest = rest.trim();
+        if !rest.is_empty() {
+            interpreter = Some(rest.to_string());
         }
+        current = lines.next();
     }
 
     let mut block = String::new();

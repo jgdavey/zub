@@ -95,11 +95,7 @@ fn main() {
     let target = match dir {
         Some(d) => {
             let p = PathBuf::from(d);
-            if p.is_absolute() {
-                p
-            } else {
-                cwd.join(p)
-            }
+            if p.is_absolute() { p } else { cwd.join(p) }
         }
         None => cwd.join(&name),
     };

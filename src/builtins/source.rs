@@ -1,5 +1,5 @@
 use crate::builtins::Context;
-use crate::index::{exec_or_report, Resolution};
+use crate::index::{Resolution, exec_or_report};
 use std::process::Command;
 
 fn which(cmd: &str) -> Option<String> {
@@ -41,5 +41,5 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
 
     let mut cmd = Command::new(&chosen);
     cmd.arg(&info.path);
-    exec_or_report(cmd, prog, &chosen)
+    exec_or_report(cmd, ctx.identity, &chosen)
 }

@@ -145,8 +145,6 @@ fn main() {
         exit(exit_codes::FAILURE);
     };
 
-    env_setup::apply(&identity);
-
     let index = index::discover(&identity);
 
     let ctx = Context {
@@ -163,7 +161,7 @@ fn main() {
         Resolution::Builtin(builtin) => exit((builtin.run)(&rest[1..], &ctx)),
         Resolution::Command { command } => {
             let consumed = command.components.len();
-            index::exec_external(&identity.name, command.path.as_ref(), &rest[consumed..])
+            index::exec_external(&identity, command.path.as_ref(), &rest[consumed..])
         }
         Resolution::Namespace { namespace } => {
             // A bare namespace (`zub db`) shows its child table; extra tokens
