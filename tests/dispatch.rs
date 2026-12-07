@@ -465,6 +465,37 @@ fn local_command_dispatches_from_a_nested_directory() {
 }
 
 #[test]
+fn source_runs_pager_with_arguments_through_the_shell() {
+    // A program root with a space in it: the file path must reach the pager
+    // as one argument.
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("my prog");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("zub.yml"), "name: rush\n").unwrap();
+    write_cmd(&root, "hi", "#!/bin/sh\necho hello-from-hi\n");
+    // An empty PATH, so no `bat` is found and `$PAGER` is used.
+    let empty_path = tempdir().unwrap();
+    let bin = env!("CARGO_BIN_EXE_zub");
+    let out = Command::new(bin)
+        .arg("-C")
+        .arg(config_path(&root))
+        .args(["source", "hi"])
+        .env("PATH", empty_path.path())
+        .env("PAGER", "/usr/bin/sed -e s/^/X:/")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "X:#!/bin/sh\nX:echo hello-from-hi\n"
+    );
+}
+
+#[test]
 fn new_local_from_nested_directory_writes_into_existing_local_root() {
     let tree = program_tree("rush");
     let work = workspace("rush", "local-cmd", "#!/bin/sh\necho from-local\n");

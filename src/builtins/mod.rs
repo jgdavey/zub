@@ -73,7 +73,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "source",
         usage: "$0 <command>",
         summary: "Print a command's source",
-        help: "Pages the file with bat/$PAGER/cat.",
+        help: "Shows the file with `bat` when it is installed (which pages through \
+               `$PAGER` itself), else with `$PAGER`, else `cat`.",
         run: source::run,
         complete: source::complete,
     },

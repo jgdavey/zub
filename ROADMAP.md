@@ -7,10 +7,13 @@ Open improvement opportunities, grouped by who they affect. Items marked
 
 ### Shell integration (`init`, completion templates)
 
-- [ ] **(bug)** `source` runs `$PAGER` as a single program name, so a value with
+- [x] **(bug)** `source` runs `$PAGER` as a single program name, so a value with
       arguments (`PAGER="less -R"`) fails to exec. Split it like a shell would
       (or run it via `sh -c`). Also let an explicit `$PAGER` take priority over
       `bat` instead of the other way round. (`builtins/source.rs`)
+      (Fixed via `sh -c`. `bat` stays first: it pages through `$PAGER` itself,
+      and flipping the order would turn off highlighting for most `bat` users,
+      who usually have `PAGER` set.)
 - [ ] **(bug)** The zsh wrapper is `{prog}() { _{prog}_wrapper $@ }`; unquoted
       `$@` drops empty arguments in zsh. Use `"$@"`. (`builtins/init.rs`)
 - [ ] **(bug)** `fpath=($fpath {root}/completions)` breaks when the program root
