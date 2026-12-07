@@ -89,9 +89,9 @@ impl Node {
 }
 
 /// The outcome of resolving leading args against the index: a built-in, an
-/// external command, a namespace, or nothing. A resolved entry's (possibly
-/// multi-token) name took `components().len()` leading args; the rest pass
-/// through.
+/// external command, a namespace, or nothing. A resolved command or
+/// namespace's (possibly multi-token) name took `components.len()` leading
+/// args, a built-in's one; the rest pass through.
 #[derive(Debug, PartialEq)]
 pub enum Resolution<'a> {
     Builtin(&'a Builtin),
@@ -122,18 +122,14 @@ impl Resolution<'_> {
         }
     }
 
-    /// The resolved entry's full name (components space-joined), if any.
+    /// The resolved entry's full name (components space-joined); empty for
+    /// `NotFound`. A built-in's name is its single component.
     pub fn full_name(&self) -> String {
-        self.components().join(" ")
-    }
-
-    /// The resolved entry's full path components.
-    pub fn components(&self) -> Vec<String> {
         match self {
-            Resolution::Builtin(b) => vec![b.name.to_string()],
-            Resolution::Command { command, .. } => command.components.clone(),
-            Resolution::Namespace { namespace, .. } => namespace.components.clone(),
-            Resolution::NotFound => Vec::new(),
+            Resolution::Builtin(b) => b.name.to_string(),
+            Resolution::Command { command } => command.full_name(),
+            Resolution::Namespace { namespace } => namespace.components.join(" "),
+            Resolution::NotFound => String::new(),
         }
     }
 
@@ -864,10 +860,17 @@ mod tests {
         )]);
         let res = index.resolve(&args(&["db", "migrate"]));
         assert_eq!(res.name().as_deref(), Some("migrate"));
-        assert_eq!(res.components(), vec!["db", "migrate"]);
+        assert_eq!(res.full_name(), "db migrate");
         assert_eq!(res.usage(&id).as_deref(), Some("rush db migrate"));
         assert_eq!(res.summary().as_deref(), Some("run it"));
         assert_eq!(res.help(&id).as_deref(), Some("long help"));
+    }
+
+    #[test]
+    fn full_name_of_builtin_and_not_found() {
+        let index = index_of(&["who"]);
+        assert_eq!(index.resolve(&args(&["help", "who"])).full_name(), "help");
+        assert_eq!(index.resolve(&args(&["nope"])).full_name(), "");
     }
 
     // --- suggestions ("did you mean?") ---
@@ -929,7 +932,7 @@ mod tests {
         let res = index.resolve(&args(&["db"]));
         let id = id_for(root.path(), None);
         assert_eq!(res.name().as_deref(), Some("db"));
-        assert_eq!(res.components(), vec!["db"]);
+        assert_eq!(res.full_name(), "db");
         assert_eq!(
             res.summary().as_deref(),
             Some("2 subcommands (migrate, seed)")

@@ -98,7 +98,9 @@ Open improvement opportunities, grouped by who they affect. Items marked
       `Command::env`.
 - [x] `builtins::run`/`complete` look a built-in up by name again behind an
       `unreachable!()`. Dispatch already holds the `&Builtin`; call through it.
-- [ ] `Resolution::components()` clones a `Vec` on every call; return a slice.
+- [x] `Resolution::components()` clones a `Vec` on every call; return a slice.
+      (Removed instead: a built-in has no `String` components to borrow, and
+      the only caller was `full_name()`, which now reads each variant directly.)
 - [ ] `FrontMatter::interpreter` is parsed but never used ("reserved for future
       use"). Use it or remove it.
 - [ ] `help` measures name width in bytes (`n.len()`) but truncates by
