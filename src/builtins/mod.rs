@@ -89,24 +89,6 @@ pub fn get(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|d| d.name == name)
 }
 
-// This is only called by dispatch, which will have already determined
-// a real builtin
-pub fn run(name: &str, args: &[String], ctx: &Context) -> i32 {
-    match get(name) {
-        Some(doc) => (doc.run)(args, ctx),
-        None => unreachable!(),
-    }
-}
-
-// This is only called by dispatch, which will have already determined
-// a real builtin
-pub fn complete(name: &str, args: &[String], ctx: &Context) -> i32 {
-    match get(name) {
-        Some(doc) => (doc.complete)(args, ctx),
-        None => unreachable!(),
-    }
-}
-
 /// Report an unknown command to stderr in the standard form — appended with a
 /// "did you mean?" hint when a close match exists — and return the not-found
 /// exit code. Shared by `main`'s dispatch and the `help`/`source` built-ins so

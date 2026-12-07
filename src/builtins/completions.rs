@@ -1,4 +1,4 @@
-use crate::builtins;
+use crate::builtins::Builtin;
 use crate::builtins::Context;
 use crate::index::{Resolution, exec_or_report};
 use std::env;
@@ -9,7 +9,10 @@ use std::process::Command;
 #[derive(Debug, PartialEq)]
 pub enum CompAction<'a> {
     /// Run a built-in's own `--complete` with these args.
-    Builtin { name: String, args: Vec<String> },
+    Builtin {
+        builtin: &'a Builtin,
+        args: Vec<String>,
+    },
     /// Exec an external command's `--complete` with these args (the command
     /// opted in with `complete: true`).
     Delegate { path: PathBuf, args: Vec<String> },
@@ -33,10 +36,7 @@ pub fn plan<'a>(settled: &[String], partial: Option<String>, ctx: &'a Context) -
     match ctx.index.resolve(settled) {
         Resolution::Builtin(builtin) => {
             let args = settled[1..].to_vec();
-            CompAction::Builtin {
-                name: builtin.name.to_string(),
-                args,
-            }
+            CompAction::Builtin { builtin, args }
         }
         Resolution::Command { command } if command.meta.is_usage() => {
             let after = &settled[command.components.len()..];
@@ -114,7 +114,7 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
     let partial = env::var("COMP_WORD").ok().filter(|s| !s.is_empty());
 
     match plan(settled, partial, ctx) {
-        CompAction::Builtin { name, args } => builtins::complete(&name, &args, ctx),
+        CompAction::Builtin { builtin, args } => (builtin.complete)(&args, ctx),
         CompAction::Delegate { path, args } => {
             // Commands read the word being completed from COMP_LASTARG, and the
             // token before it from COMP_PENULT.
@@ -286,7 +286,7 @@ mod tests {
             assert_eq!(
                 action,
                 CompAction::Builtin {
-                    name: "commands".to_string(),
+                    builtin: crate::builtins::get("commands").unwrap(),
                     args: vec!["--e".to_string()],
                 }
             );

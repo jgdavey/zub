@@ -152,9 +152,10 @@ fn main() {
         index: &index,
     };
 
-    // A `-h/--help`, an empty command, or no command runs the `help` built-in.
+    // A `-h/--help`, an empty command, or no command runs the `help` built-in
+    // (always the built-in, even when an external command overrides `help`).
     if help {
-        exit(builtins::run("help", &rest, &ctx));
+        exit(builtins::help::run(&rest, &ctx));
     }
 
     match index.resolve(&rest) {
@@ -169,7 +170,7 @@ fn main() {
             if rest.len() > namespace.components.len() {
                 exit(builtins::report_not_found(&ctx, &rest));
             }
-            exit(builtins::run("help", &rest, &ctx));
+            exit(builtins::help::run(&rest, &ctx));
         }
         Resolution::NotFound => exit(builtins::report_not_found(&ctx, &rest)),
     }

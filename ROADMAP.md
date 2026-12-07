@@ -96,7 +96,7 @@ Open improvement opportunities, grouped by who they affect. Items marked
       `completions::run` call `env::set_var`, which is `unsafe` in edition 2024
       and blocks that migration. Build an env map and pass it to each child via
       `Command::env`.
-- [ ] `builtins::run`/`complete` look a built-in up by name again behind an
+- [x] `builtins::run`/`complete` look a built-in up by name again behind an
       `unreachable!()`. Dispatch already holds the `&Builtin`; call through it.
 - [ ] `Resolution::components()` clones a `Vec` on every call; return a slice.
 - [ ] `FrontMatter::interpreter` is parsed but never used ("reserved for future
