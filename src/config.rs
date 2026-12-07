@@ -7,9 +7,10 @@ pub struct Config {
     pub root: Option<String>,
     /// Ordered list of directories to collect commands from, lowest-precedence
     /// first (a later root overrides an earlier one on a name collision). Each
-    /// entry may use the pseudo-variables `$ZUB_ROOT`, `$ZUB_INSTANCE`, and
-    /// `$PWD`. Defaults to `[$ZUB_ROOT/libexec, $PWD/.$ZUB_INSTANCE/libexec]`
-    /// when unset. See `identity::resolve`.
+    /// entry may use the pseudo-variables `$ZUB_ROOT`, `$ZUB_INSTANCE`, `$PWD`,
+    /// `$ZUB_USER_ROOT`, and `$ZUB_LOCAL_ROOT`. Defaults to
+    /// `[$ZUB_ROOT/libexec, $ZUB_USER_ROOT/libexec, $ZUB_LOCAL_ROOT/libexec]`
+    /// when unset or empty. See `identity::resolve`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_roots: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

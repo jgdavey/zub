@@ -29,11 +29,17 @@ prebuilt binary from the GitHub releases:
 
 ### Manually from a release
 
-Or grab a release tarball directly (Linux and Mac currently supported)
-and drop both binaries on your `PATH`:
+Or grab a release tarball directly from the
+[releases page](https://github.com/jgdavey/zub/releases) and drop both binaries
+on your `PATH`. Tarballs are named `zub-<version>-<target>.tar.gz`, where
+`<target>` is one of `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+`aarch64-unknown-linux-musl`, or `x86_64-unknown-linux-musl`. For example:
 
-    curl -L https://github.com/jgdavey/sub/releases/download/latest/zub-<version>-<target>.tar.gz \
+    version=0.5.0 target=aarch64-apple-darwin
+    curl -L "https://github.com/jgdavey/zub/releases/download/v${version}/zub-${version}-${target}.tar.gz" \
       | tar xz && mv zub zub-scaffold ~/.local/bin/
+
+Each tarball has a matching `.sha256` file alongside it.
 
 ### Building from source
 
@@ -83,11 +89,15 @@ For bash users:
 
 For zsh users:
 
-    echo 'eval "$($HOME/.rush/bin/rush init - zsh)"' >> ~/.zshenv
-    source ~/.zshenv
+    echo 'eval "$($HOME/.rush/bin/rush init - zsh)"' >> ~/.zshrc
+    exec zsh
 
-`init` derives the `PATH` entries and completion wiring from your `zub.yml`, and
-defines a shell function that runs `zub -C <your config>` under the hood.
+`init -` prints the shell integration for the shell you name (`bash` or `zsh`),
+defaulting to the one in `$SHELL`; plain `init` prints these instructions. It
+derives the `PATH` entries and completion wiring from your `zub.yml`, and
+defines a shell function that runs `zub -C <your config>` under the hood. (For
+zsh, load it from `~/.zshrc` after `compinit`, since it registers completion
+with `compdef`.)
 
 ## What's this about?
     
@@ -97,9 +107,10 @@ files by providing discoverability, *help*, and *completions*.
 
 Here's some quick examples:
 
-    $ rbenv                    # prints out usage and subcommands
-    $ rbenv versions           # runs the "versions" subcommand
-    $ rbenv shell 1.9.3-p194   # runs the "shell" subcommand, passing "1.9.3-p194" as an argument
+    $ rush                     # prints out usage and subcommands
+    $ rush who                 # runs the "who" subcommand
+    $ rush deploy staging      # runs the "deploy" subcommand, passing "staging" as an argument
+    $ rush db migrate          # runs the nested "db migrate" subcommand (libexec/db/migrate)
 
 Each subcommand maps to a separate, standalone executable program. Zub programs are laid out like so:
 
@@ -231,11 +242,11 @@ own script, name a `libexec` command after it and add `override: true` to that
 script's front-matter (see below) — otherwise the built-in always wins.
 
 (Creating a brand new program is handled by the separate `zub-scaffold` tool, not
-a built-in — see "Make your own program" below.)
+a built-in — see [Setup a new zub program](#setup-a-new-zub-program) above.)
 
 If you ever need to reference files inside of your program's installation, say to access a file in the `share` directory, your program exposes the directory path in the environment as `ZUB_ROOT`.
 
-Here's an example subcommand you could drop into your `libexec` directory to show this in action: (make sure to correct the name!)
+Here's an example subcommand you could drop into your `libexec` directory to show this in action:
 
 ``` bash
 #!/usr/bin/env bash
@@ -244,9 +255,17 @@ set -e
 echo $ZUB_ROOT
 ```
 
-You can also use this environment variable to call other commands
-inside of your `libexec` directly. Composition of this type very much
-encourages reuse of small scripts, and keeps scripts doing *one* thing
+To call another of your program's commands from a script, re-enter through
+`zub`, which finds your program via the exported `ZUB_CONFIG`:
+
+``` bash
+zub db migrate --dry-run
+```
+
+Prefer this to running `$ZUB_ROOT/libexec/...` directly: going through `zub`
+honors per-user and project-local overrides, nested names, and `override:`,
+exactly as if the user had typed the command. Composition of this type very
+much encourages reuse of small scripts, and keeps scripts doing *one* thing
 simply.
 
 ## Self-documenting subcommands
@@ -471,7 +490,7 @@ commands; everything those would do is the `usage` binary's job here.
 
 ## Roadmap
 
-See `ROADMAP.md`
+See [ROADMAP.md](ROADMAP.md).
 
 ## License
 

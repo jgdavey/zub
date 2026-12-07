@@ -49,9 +49,11 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "init",
-        usage: "$0 [-]",
+        usage: "$0 [- [bash | zsh]]",
         summary: "Print shell integration",
-        help: "Add `eval \"$($0 -)\"` to your shell profile.",
+        help: "Without arguments, prints setup instructions. With `-`, prints the \
+               shell integration for the named shell (default: the one in \
+               `$SHELL`); add `eval \"$($0 - zsh)\"` to your shell profile.",
         run: init::run,
         complete: init::complete,
     },

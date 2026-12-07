@@ -70,14 +70,19 @@ Open improvement opportunities, grouped by who they affect. Items marked
 
 ### README
 
-- [ ] The release `curl` URL points to `jgdavey/sub` and mixes
+- [x] The release `curl` URL points to `jgdavey/sub` and mixes
       `download/latest/` with a versioned file name.
-- [ ] It suggests calling sibling commands directly via `$ZUB_ROOT/libexec`,
+- [x] It suggests calling sibling commands directly via `$ZUB_ROOT/libexec`,
       which skips user and project-local overrides. Recommend re-entering
       through `zub` (`$ZUB_CONFIG` is set for this).
-- [ ] The examples still mention `rbenv`.
-- [ ] It documents `init - bash`, but `init`'s usage line only shows `[-]`.
-- [ ] Move the README's Roadmap section here, or point it here.
+- [x] The examples still mention `rbenv`.
+- [x] It documents `init - bash`, but `init`'s usage line only shows `[-]`.
+- [x] Broken "Make your own program" cross-reference; leftover "make sure to
+      correct the name!" note from the old source-templating era.
+- [x] The zsh setup appended `init` to `~/.zshenv`, which runs before
+      `compinit`, so the `compdef` call fails; use `~/.zshrc` (as `init`'s own
+      instructions already say).
+- [x] Move the README's Roadmap section here, or point it here.
 
 ## Codebase
 
@@ -98,7 +103,7 @@ Open improvement opportunities, grouped by who they affect. Items marked
       use"). Use it or remove it.
 - [ ] `help` measures name width in bytes (`n.len()`) but truncates by
       characters, so non-ASCII command names misalign.
-- [ ] Stale docs:
+- [x] Stale docs:
   - `CLAUDE.md` describes `Resolution::Command { command, consumed }` and a
     `front` field on `Command`; the code has no `consumed` and uses
     `meta: CommandMeta`.
