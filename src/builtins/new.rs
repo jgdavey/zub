@@ -2,39 +2,72 @@ use crate::builtins::Context;
 use lexopt::prelude::*;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub struct Options {
     pub local: bool,
     pub eval: bool,
-    pub command: Option<String>,
+    /// The positional name words, as given (`db migrate` or `db/migrate`).
+    pub command: Vec<String>,
 }
 
-/// Parse `new`'s flags: `-l`/`--local`, `--eval`, and the lone positional
-/// command name (use `--` before a name that starts with a dash).
+/// Parse `new`'s flags: `-l`/`--local`, `--eval`, and the positional command
+/// name, which may span several words (`db migrate`) — use `--` before a name
+/// that starts with a dash.
 pub fn parse_flags(args: &[String]) -> Result<Options, lexopt::Error> {
     let mut opts = Options {
         local: false,
         eval: false,
-        command: None,
+        command: Vec::new(),
     };
     let mut parser = lexopt::Parser::from_args(args.iter().cloned());
     while let Some(arg) = parser.next()? {
         match arg {
             Short('l') | Long("local") => opts.local = true,
             Long("eval") => opts.eval = true,
-            Value(val) if opts.command.is_none() => opts.command = Some(val.string()?),
+            Value(val) => opts.command.push(val.string()?),
             _ => return Err(arg.unexpected()),
         }
     }
     Ok(opts)
 }
 
-/// The base directory for a `--local` command: `<cwd>/.<program>`. Must match
-/// the default local command root (`$PWD/.<name>/libexec`), so a
-/// locally-generated command is actually found at dispatch time.
-fn local_base_dir(cwd: &Path, program: &str) -> PathBuf {
-    cwd.join(format!(".{program}"))
+/// Split the positional name words into command components, accepting both
+/// `db migrate` and `db/migrate`. Rejects anything that would land outside the
+/// command root or that discovery would never index: an empty component (from
+/// a leading, trailing, or doubled `/`, i.e. an absolute path), and a
+/// component starting with `.` (`..` escapes the root; dotfiles are skipped).
+pub fn command_components(words: &[String]) -> Result<Vec<String>, String> {
+    let components: Vec<String> = words
+        .iter()
+        .flat_map(|w| w.split('/'))
+        .map(String::from)
+        .collect();
+    if components.is_empty() {
+        return Err("please provide a command name to generate".to_string());
+    }
+    let name = words.join(" ");
+    for component in &components {
+        if component.is_empty() {
+            return Err(format!("invalid command name `{name}': empty name part"));
+        }
+        if component == "." || component == ".." {
+            return Err(format!(
+                "invalid command name `{name}': `{component}' is not allowed"
+            ));
+        }
+        if component.starts_with('.') {
+            return Err(format!(
+                "invalid command name `{name}': `{component}' may not start with `.'"
+            ));
+        }
+        if component.chars().any(char::is_whitespace) {
+            return Err(format!(
+                "invalid command name `{name}': `{component}' contains whitespace"
+            ));
+        }
+    }
+    Ok(components)
 }
 
 /// The script body for a new subcommand.
@@ -79,28 +112,34 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
             return crate::exit_codes::USAGE;
         }
     };
-    let Some(command) = opts.command else {
-        eprintln!(
-            "{}: please provide a command name to generate",
-            ctx.identity.name
-        );
-        return crate::exit_codes::USAGE;
+    let program = &ctx.identity.name;
+    let components = match command_components(&opts.command) {
+        Ok(components) => components,
+        Err(msg) => {
+            eprintln!("{program}: {msg}");
+            return crate::exit_codes::USAGE;
+        }
     };
 
-    let program = &ctx.identity.name;
-    // A `--local` command goes in the per-directory overlay (`.<name>/libexec`,
-    // the default local command root); otherwise it goes in the program's
-    // primary (non-local) command root.
+    // A `--local` command goes in the highest-precedence local command root
+    // (by default the nearest `.<name>/libexec`, else `<cwd>/.<name>/libexec`);
+    // otherwise it goes in the program's primary (non-local) command root.
     let libexec: PathBuf = if opts.local {
-        local_base_dir(&std::env::current_dir().unwrap_or_default(), program).join("libexec")
+        match &ctx.identity.local_command_dir {
+            Some(dir) => dir.clone(),
+            None => {
+                eprintln!("{program}: no local command root is configured in command_roots");
+                return crate::exit_codes::FAILURE;
+            }
+        }
     } else {
         ctx.identity.new_command_dir()
     };
-    // A `/` in the command name nests the file; the displayed (space-joined)
-    // name is what the user types: `new db/migrate` -> `libexec/db/migrate`,
-    // invoked as `<program> db migrate`.
-    let filepath = libexec.join(&command);
-    let display = command.replace('/', " ");
+    // Each name part nests the file one level; the displayed (space-joined)
+    // name is what the user types: `new db migrate` (or `db/migrate`) ->
+    // `libexec/db/migrate`, invoked as `<program> db migrate`.
+    let filepath = components.iter().fold(libexec.clone(), |p, c| p.join(c));
+    let display = components.join(" ");
 
     if filepath.exists() {
         eprintln!("{program}: command already exists: {}", filepath.display());
@@ -131,6 +170,7 @@ mod tests {
     use super::*;
     use crate::identity::{fixture, CommandRoot};
     use crate::index::Index;
+    use std::path::Path;
     use tempfile::tempdir;
 
     fn run_in(root: &Path, args: &[&str]) {
@@ -203,7 +243,7 @@ mod tests {
         .unwrap();
         assert!(opts.local);
         assert!(opts.eval);
-        assert_eq!(opts.command.as_deref(), Some("greet"));
+        assert_eq!(opts.command, vec!["greet"]);
     }
 
     #[test]
@@ -217,15 +257,75 @@ mod tests {
     #[test]
     fn parse_flags_requires_command() {
         let opts = parse_flags(&["--local".to_string()]).unwrap();
-        assert_eq!(opts.command, None);
+        assert!(opts.command.is_empty());
+        assert!(command_components(&opts.command).is_err());
+    }
+
+    fn words(ws: &[&str]) -> Vec<String> {
+        ws.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
-    fn local_base_dir_uses_program_name() {
-        // Must mirror identity::local_root_in, which looks in `.<name>/libexec`.
+    fn command_components_accepts_words_and_slashes() {
+        let expected = vec!["db".to_string(), "migrate".to_string()];
         assert_eq!(
-            local_base_dir(Path::new("/work"), "rush"),
-            PathBuf::from("/work/.rush")
+            command_components(&words(&["db", "migrate"])),
+            Ok(expected.clone())
         );
+        assert_eq!(command_components(&words(&["db/migrate"])), Ok(expected));
+    }
+
+    #[test]
+    fn command_components_rejects_escapes_and_undiscoverable_names() {
+        for bad in [
+            &["../../escaped"][..],
+            &["/etc/passwd"],
+            &["db/"],
+            &["db//migrate"],
+            &[".hidden"],
+            &["db", ".."],
+            &[""],
+            &["two words"],
+        ] {
+            assert!(command_components(&words(bad)).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn run_rejects_name_escaping_the_command_root() {
+        let root = tempdir().unwrap();
+        let libexec = root.path().join("libexec");
+        fs::create_dir(&libexec).unwrap();
+        run_in(root.path(), &["../escaped"]);
+        assert!(!root.path().join("escaped").exists());
+    }
+
+    #[test]
+    fn run_local_writes_into_local_command_dir() {
+        let root = tempdir().unwrap();
+        let mut id = fixture("rush", root.path());
+        let local = root.path().join("proj/.rush/libexec");
+        id.local_command_dir = Some(local.clone());
+        let index = Index::default();
+        let ctx = Context {
+            identity: &id,
+            index: &index,
+        };
+        let code = run(&words(&["--local", "greet"]), &ctx);
+        assert_eq!(code, 0);
+        assert!(local.join("greet").exists());
+    }
+
+    #[test]
+    fn run_local_fails_without_local_command_dir() {
+        let root = tempdir().unwrap();
+        let id = fixture("rush", root.path());
+        let index = Index::default();
+        let ctx = Context {
+            identity: &id,
+            index: &index,
+        };
+        let code = run(&words(&["--local", "greet"]), &ctx);
+        assert_eq!(code, crate::exit_codes::FAILURE);
     }
 }

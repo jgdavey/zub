@@ -34,16 +34,18 @@ pub struct CommandRoot {
 }
 
 /// Build an `Identity` from a config file path and its loaded config.
-/// `root` comes from the config's `root` field when set & non-empty, otherwise
-/// from the config file's parent directory. `command_roots` comes from the
+/// `root` comes from the config's `root` field when set & non-empty (a relative
+/// value is taken against the config file's directory), otherwise from the
+/// config file's parent directory. `command_roots` comes from the
 /// config's `command_roots` field (defaulting to [`DEFAULT_COMMAND_ROOTS`]),
 /// with each entry's `$ZUB_ROOT`/`$ZUB_INSTANCE`/`$PWD`/`$ZUB_LOCAL_ROOT`/
 /// `$ZUB_USER_ROOT` pseudo-variables expanded. The config path is canonicalized.
 pub fn resolve(config_path: &Path, config: &Config) -> Option<Identity> {
     let canon = config_path.canonicalize().ok()?;
+    let config_dir = canon.parent()?;
     let root = match config.root.as_deref() {
-        Some(r) if !r.is_empty() => PathBuf::from(r),
-        _ => canon.parent()?.to_path_buf(),
+        Some(r) if !r.is_empty() => config_root(config_dir, r),
+        _ => config_dir.to_path_buf(),
     };
     let cwd = env::current_dir().unwrap_or_default();
     let templates = effective_templates(config.command_roots.as_deref());
@@ -66,12 +68,21 @@ pub fn resolve(config_path: &Path, config: &Config) -> Option<Identity> {
         local_root.as_deref(),
         user_root.as_deref(),
     );
+    let local_command_dir = local_command_dir(
+        &templates,
+        &root,
+        &config.name,
+        &cwd,
+        local_root.as_deref(),
+        user_root.as_deref(),
+    );
     Some(Identity {
         name: config.name.clone(),
         root,
         command_roots,
         local_root,
         user_root,
+        local_command_dir,
         config_path: canon,
         version: config.version.clone(),
         description: config.description.clone(),
@@ -110,6 +121,45 @@ fn command_roots(
 
 /// Whether a template is working-directory-local: it is anchored at the current
 /// directory or at the local root discovered by walking up from it.
+/// The program root named by the config's `root` field. A relative value is
+/// taken against `config_dir` (the config file's directory), not the current
+/// directory, so the program resolves the same wherever it is run from. The
+/// result is canonicalized when it exists, else left as joined.
+fn config_root(config_dir: &Path, root: &str) -> PathBuf {
+    let joined = config_dir.join(root);
+    joined.canonicalize().unwrap_or(joined)
+}
+
+/// Where `new --local` creates a command: the highest-precedence (last)
+/// working-directory-local template, expanded. When `$ZUB_LOCAL_ROOT` found no
+/// `.<name>` directory, it stands for `<cwd>/.<name>` — the directory `new`
+/// will create, which the next run then discovers. `None` when no template is
+/// local (or it needs an unresolved `$ZUB_USER_ROOT`).
+fn local_command_dir(
+    templates: &[String],
+    root: &Path,
+    name: &str,
+    cwd: &Path,
+    local_root: Option<&Path>,
+    user_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let template = templates.iter().rev().find(|t| is_local(t))?;
+    let fallback;
+    let local_root = match local_root {
+        Some(dir) => dir,
+        None => {
+            fallback = cwd.join(format!(".{name}"));
+            &fallback
+        }
+    };
+    let expanded = expand_pseudo_vars(template, root, name, cwd, Some(local_root), user_root)?;
+    Some(if expanded.is_relative() {
+        root.join(expanded)
+    } else {
+        expanded
+    })
+}
+
 fn is_local(template: &str) -> bool {
     template.contains("$PWD") || template.contains(LOCAL_ROOT_VAR)
 }
@@ -188,6 +238,10 @@ pub struct Identity {
     /// `$HOME/.local/<name>`, when any template asked for it and `$HOME` is
     /// set. Exported to subcommands as `ZUB_USER_ROOT`.
     pub user_root: Option<PathBuf>,
+    /// Where `new --local` creates a command: the last working-directory-local
+    /// command root, with an unresolved `$ZUB_LOCAL_ROOT` standing for
+    /// `<cwd>/.<name>`. `None` when no command root is local.
+    pub local_command_dir: Option<PathBuf>,
     pub config_path: PathBuf,
     /// The program's version, from the config's `version` field (for the help
     /// header). `None` when unset.
@@ -227,6 +281,7 @@ pub(crate) fn fixture(name: &str, root: impl AsRef<Path>) -> Identity {
         root,
         local_root: None,
         user_root: None,
+        local_command_dir: None,
         version: None,
         description: None,
     }
@@ -310,6 +365,92 @@ mod tests {
         let cfg = crate::config::load(&path).unwrap();
         let id = resolve(&path, &cfg).unwrap();
         assert_eq!(id.root, dir.path().canonicalize().unwrap());
+    }
+
+    #[test]
+    fn resolve_takes_relative_root_against_config_dir() {
+        let dir = tempdir().unwrap();
+        fs::create_dir(dir.path().join("prog")).unwrap();
+        let path = dir.path().join("zub.yml");
+        fs::write(&path, "name: rush\nroot: prog\n").unwrap();
+        let cfg = crate::config::load(&path).unwrap();
+        let id = resolve(&path, &cfg).unwrap();
+        let prog = dir.path().join("prog").canonicalize().unwrap();
+        assert_eq!(id.root, prog);
+        // The default `$ZUB_ROOT/libexec` is not joined onto the root twice.
+        assert_eq!(id.command_roots[0].path, prog.join("libexec"));
+    }
+
+    #[test]
+    fn config_root_keeps_missing_relative_root_joined() {
+        assert_eq!(
+            config_root(Path::new("/etc/rush"), "../nowhere-zub-test"),
+            PathBuf::from("/etc/rush/../nowhere-zub-test")
+        );
+        assert_eq!(
+            config_root(Path::new("/etc/rush"), "/opt/abs-zub-test"),
+            PathBuf::from("/opt/abs-zub-test")
+        );
+    }
+
+    fn local_dir(templates: &[&str], local_root: Option<&str>) -> Option<PathBuf> {
+        let templates: Vec<String> = templates.iter().map(|s| s.to_string()).collect();
+        local_command_dir(
+            &templates,
+            Path::new("/opt/rush"),
+            "rush",
+            Path::new("/work/proj/sub"),
+            local_root.map(Path::new),
+            Some(Path::new("/home/me/.local/rush")),
+        )
+    }
+
+    #[test]
+    fn local_command_dir_uses_discovered_local_root() {
+        assert_eq!(
+            local_dir(&defaults_str(), Some("/work/proj/.rush")),
+            Some(PathBuf::from("/work/proj/.rush/libexec"))
+        );
+    }
+
+    #[test]
+    fn local_command_dir_falls_back_to_cwd_when_no_local_root() {
+        assert_eq!(
+            local_dir(&defaults_str(), None),
+            Some(PathBuf::from("/work/proj/sub/.rush/libexec"))
+        );
+    }
+
+    #[test]
+    fn local_command_dir_honors_custom_and_pwd_templates() {
+        assert_eq!(
+            local_dir(&["$ZUB_ROOT/libexec", "$ZUB_LOCAL_ROOT/cmds"], None),
+            Some(PathBuf::from("/work/proj/sub/.rush/cmds"))
+        );
+        // The last (highest-precedence) local template wins.
+        assert_eq!(
+            local_dir(
+                &["$PWD/.$ZUB_INSTANCE/libexec", "$ZUB_LOCAL_ROOT/libexec"],
+                Some("/work/.rush")
+            ),
+            Some(PathBuf::from("/work/.rush/libexec"))
+        );
+        assert_eq!(
+            local_dir(&["$PWD/.$ZUB_INSTANCE/libexec"], Some("/work/.rush")),
+            Some(PathBuf::from("/work/proj/sub/.rush/libexec"))
+        );
+    }
+
+    #[test]
+    fn local_command_dir_is_none_without_local_templates() {
+        assert_eq!(
+            local_dir(&["$ZUB_ROOT/libexec", "$ZUB_USER_ROOT/libexec"], None),
+            None
+        );
+    }
+
+    fn defaults_str() -> Vec<&'static str> {
+        DEFAULT_COMMAND_ROOTS.to_vec()
     }
 
     /// The defaults, as `command_roots` sees them after template selection.
@@ -515,6 +656,7 @@ mod tests {
             config_path: PathBuf::new(),
             local_root: None,
             user_root: None,
+            local_command_dir: None,
             version: None,
             description: None,
         };

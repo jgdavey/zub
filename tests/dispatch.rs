@@ -465,6 +465,68 @@ fn local_command_dispatches_from_a_nested_directory() {
 }
 
 #[test]
+fn new_local_from_nested_directory_writes_into_existing_local_root() {
+    let tree = program_tree("rush");
+    let work = workspace("rush", "local-cmd", "#!/bin/sh\necho from-local\n");
+    let nested = work.path().join("a/b");
+    let bin = env!("CARGO_BIN_EXE_zub");
+    let out = Command::new(bin)
+        .arg("-C")
+        .arg(config_path(tree.path()))
+        .args(["new", "--local", "greet"])
+        .current_dir(&nested)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Written into the project's `.rush`, not a new `a/b/.rush` that would
+    // shadow it.
+    assert!(work.path().join(".rush/libexec/greet").exists());
+    assert!(!nested.join(".rush").exists());
+    // ...so both the new and the existing local commands still dispatch.
+    for cmd in ["greet", "local-cmd"] {
+        let out = Command::new(bin)
+            .arg("-C")
+            .arg(config_path(tree.path()))
+            .arg(cmd)
+            .current_dir(&nested)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "`{cmd}' failed");
+    }
+}
+
+#[test]
+fn relative_root_resolves_against_config_dir() {
+    let tree = program_tree("rush");
+    let cfg_dir = tempdir().unwrap();
+    let cfg = cfg_dir.path().join("zub.yml");
+    // A relative path from the config's directory to the program tree.
+    let rel = Path::new("..")
+        .join(cfg_dir.path().file_name().unwrap())
+        .join("..")
+        .join(tree.path().file_name().unwrap());
+    fs::write(&cfg, format!("name: rush\nroot: {}\n", rel.display())).unwrap();
+    let bin = env!("CARGO_BIN_EXE_zub");
+    let out = Command::new(bin)
+        .arg("-C")
+        .arg(&cfg)
+        .arg("hi")
+        .current_dir("/")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hello-from-hi");
+}
+
+#[test]
 fn subcommand_sees_zub_local_root() {
     let tree = program_tree("rush");
     let work = workspace("rush", "where", "#!/bin/sh\necho \"$ZUB_LOCAL_ROOT\"\n");

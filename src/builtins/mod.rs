@@ -57,9 +57,13 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "new",
-        usage: "$0 [--local] [--eval] <command>",
+        usage: "$0 [--local] [--eval] <command>...",
         summary: "Generate a new command",
-        help: "Creates a libexec script with front-matter.",
+        help: "Creates a script with front-matter in the program's command root. \
+               A nested name may be given as words (`db migrate`) or a path \
+               (`db/migrate`). `--local` creates it in the project-local root \
+               instead (the nearest `.<name>/libexec`, else one in the current \
+               directory).",
         run: new::run,
         complete: new::complete,
     },

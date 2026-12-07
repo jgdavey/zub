@@ -222,6 +222,8 @@ You get a few commands that come with every zub program:
 * `help`: Document how to use each subcommand.
 * `init`: Shows how to load your program with autocompletions, based on your shell.
 * `new`: Generates a new subcommand script (pre-filled with front-matter).
+  Nest it with `new db migrate` (or `new db/migrate`); `new --local` puts it in
+  the project's `.<name>/libexec` instead.
 * `source`: Prints the source of a subcommand.
 
 These are built into the `zub` binary. If you ever need to replace one with your
