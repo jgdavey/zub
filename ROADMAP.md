@@ -117,5 +117,8 @@ Open improvement opportunities, grouped by who they affect. Items marked
 - [ ] Add end-to-end tests that source the generated `init` and completion
       scripts in real bash and zsh. Most of the shell-integration bugs above
       live in this untested layer.
-- [ ] Declare a minimum supported Rust version (`rust-version`) in
-      `Cargo.toml` and check it in CI.
+- [x] Declare a minimum supported Rust version (`rust-version`) in
+      `Cargo.toml`: 1.88, set by let-chains (dependencies need at most 1.85).
+- [x] Check the declared `rust-version` in CI by building and testing with
+      that toolchain, so a newer language feature or dependency can't raise
+      it unnoticed.
