@@ -14,9 +14,9 @@ Open improvement opportunities, grouped by who they affect. Items marked
       (Fixed via `sh -c`. `bat` stays first: it pages through `$PAGER` itself,
       and flipping the order would turn off highlighting for most `bat` users,
       who usually have `PAGER` set.)
-- [ ] **(bug)** The zsh wrapper is `{prog}() { _{prog}_wrapper $@ }`; unquoted
+- [x] **(bug)** The zsh wrapper is `{prog}() { _{prog}_wrapper $@ }`; unquoted
       `$@` drops empty arguments in zsh. Use `"$@"`. (`builtins/init.rs`)
-- [ ] **(bug)** `fpath=($fpath {root}/completions)` breaks when the program root
+- [x] **(bug)** `fpath=($fpath {root}/completions)` breaks when the program root
       contains spaces; quote it. Also check how the config path is put inside
       double quotes in the wrapper, since a `$` or `"` in the path would break
       it. (`builtins/init.rs`)

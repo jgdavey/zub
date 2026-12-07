@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `new --local` now creates the command in the project's existing `.<name>/libexec` (the nearest one above the current directory, the same one `$ZUB_LOCAL_ROOT` finds) instead of always in `<cwd>/.<name>/libexec`. Previously, running it from a subdirectory created a new `.<name>` there, which then shadowed the project's local commands for that subtree. It also honors a custom local entry in `command_roots`, and errors when none is configured.
 - A relative `root` in `zub.yml` is now resolved against the config file's directory. Previously it was taken against the current directory and then joined onto itself when expanding `$ZUB_ROOT`, so no commands were found.
 - `new` rejects command names that would land outside the command root or never be discovered: absolute paths, `..`, empty name parts, and names starting with `.`.
+- The shell integration from `init` now works when the program's path contains spaces, quotes, or `$`: every path it prints is single-quoted. Previously such a path broke `fpath`, the completion `source` line, or the wrapper's `zub -C` call.
+- The zsh function from `init` now forwards empty arguments (`rush cmd ""`); it used unquoted `$@`, which zsh drops empty words from. Re-run `init` (or open a new shell) to pick up the fixed wrapper.
 - `source` now runs `$PAGER` through the shell, so a pager with arguments (`PAGER="less -R"`) works instead of failing with "failed to exec". `bat`, when installed, is still preferred; it pages through `$PAGER` itself.
 
 ### Changed

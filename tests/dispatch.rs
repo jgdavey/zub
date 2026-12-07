@@ -780,6 +780,115 @@ fn zub_user_root_is_unset_without_home() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[unset]");
 }
 
+// --- init's shell integration ---
+
+/// A program scaffolded (completion scripts included) at a root whose path has
+/// a space, `'`, `$`, and `"` in it, with an `args` command that prints its
+/// argument count and arguments, and an eval command. Returns (tempdir guard,
+/// canonical root, init script for `shell`, PATH that finds the `zub` under
+/// test).
+fn awkward_program(shell: &str) -> (tempfile::TempDir, std::path::PathBuf, Vec<u8>, String) {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("it's a $dir \"x\"");
+    let scaffold = Command::new(env!("CARGO_BIN_EXE_zub-scaffold"))
+        .arg("rush")
+        .arg("--dir")
+        .arg(&root)
+        .output()
+        .unwrap();
+    assert!(
+        scaffold.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&scaffold.stderr)
+    );
+    // zub canonicalizes the root (e.g. /var -> /private/var on macOS).
+    let root = root.canonicalize().unwrap();
+    write_cmd(&root, "args", "#!/bin/sh\necho \"$#:[$1][$2][$3]\"\n");
+    write_cmd(
+        &root,
+        "setvar",
+        "#!/bin/sh\n#@ eval: true\necho \"export SETVAR='$1'\"\n",
+    );
+    let bin = Path::new(env!("CARGO_BIN_EXE_zub"));
+    let init = Command::new(bin)
+        .arg("-C")
+        .arg(config_path(&root))
+        .args(["init", "-", shell])
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let path = format!(
+        "{}:{}",
+        bin.parent().unwrap().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    (dir, root, init.stdout, path)
+}
+
+#[test]
+fn init_bash_handles_awkward_root_and_empty_args() {
+    let (dir, root, init, path) = awkward_program("bash");
+    fs::write(dir.path().join("init.sh"), &init).unwrap();
+    let script = "shopt -s expand_aliases\n\
+                  source ./init.sh\n\
+                  rush args a '' 'b c'\n\
+                  rush setvar ok\n\
+                  echo \"$SETVAR\"\n\
+                  case \":$PATH:\" in *\":$ROOT/bin:\"*) echo path-ok ;; esac\n\
+                  complete -p rush\n";
+    let out = Command::new("bash")
+        .current_dir(dir.path())
+        .env("PATH", path)
+        .env("ROOT", &root)
+        .env_remove("ZUB_CONFIG")
+        .args(["-c", script])
+        .output()
+        .unwrap();
+    assert!(
+        out.stderr.is_empty(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "3:[a][][b c]\nok\npath-ok\ncomplete -F _zub_complete rush\n"
+    );
+}
+
+#[test]
+fn init_zsh_handles_awkward_root_and_empty_args() {
+    if Command::new("zsh").arg("-fc").arg("true").output().is_err() {
+        eprintln!("skipping: zsh is not installed");
+        return;
+    }
+    let (dir, root, init, path) = awkward_program("zsh");
+    fs::write(dir.path().join("init.zsh"), &init).unwrap();
+    let script = "autoload -U compinit && compinit -u -D\n\
+                  source ./init.zsh\n\
+                  rush args a '' 'b c'\n\
+                  rush setvar ok\n\
+                  echo \"$SETVAR\"\n\
+                  (( ${fpath[(Ie)$ROOT/completions]} )) && echo fpath-ok\n\
+                  echo \"$_comps[rush]\"\n";
+    let out = Command::new("zsh")
+        .current_dir(dir.path())
+        .env("PATH", path)
+        .env("ROOT", &root)
+        .env_remove("ZUB_CONFIG")
+        .args(["-fc", script])
+        .output()
+        .unwrap();
+    assert!(
+        out.stderr.is_empty(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "3:[a][][b c]\nok\nfpath-ok\n_rush\n"
+    );
+}
+
 // --- init's eval wrapper ---
 
 #[test]

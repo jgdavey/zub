@@ -5,20 +5,33 @@ use std::collections::BTreeMap;
 /// Render the shell-integration script. `eval_commands` are the name
 /// components of commands whose front-matter sets `eval: true`; the wrapper
 /// `eval`s their stdout instead of running them normally.
+///
+/// Every filesystem path is single-quoted with [`shell_quote`], so a root or
+/// config path containing spaces, `$`, `\"`, or `'` is taken literally.
 pub fn render_init(ctx: &Context, shell: &str, eval_commands: &[Vec<String>]) -> String {
     let prog = &ctx.identity.name;
-    let root = ctx.identity.root.to_string_lossy();
-    let config = ctx.identity.config_path.to_string_lossy();
+    let root = &ctx.identity.root;
+    let quoted = |path: &std::path::Path| shell_quote(&path.to_string_lossy());
+    let config = quoted(&ctx.identity.config_path);
 
     let mut out = String::new();
-    out.push_str(&format!("export PATH=\"${{PATH}}:{root}/bin\"\n"));
+    out.push_str(&format!(
+        "export PATH=\"${{PATH}}:\"{}\n",
+        quoted(&root.join("bin"))
+    ));
 
     match shell {
         "bash" => {
-            out.push_str(&format!("source \"{root}/completions/{prog}.bash\"\n"));
+            out.push_str(&format!(
+                "source {}\n",
+                quoted(&root.join("completions").join(format!("{prog}.bash")))
+            ));
         }
         "zsh" => {
-            out.push_str(&format!("fpath=($fpath {root}/completions)\n"));
+            out.push_str(&format!(
+                "fpath=($fpath {})\n",
+                quoted(&root.join("completions"))
+            ));
             out.push_str(&format!("autoload -U _{prog} _zub\n"));
             out.push_str(&format!("compdef _{prog} {prog}\n"));
         }
@@ -30,10 +43,10 @@ pub fn render_init(ctx: &Context, shell: &str, eval_commands: &[Vec<String>]) ->
         tree.insert(components);
     }
     let calls = Calls {
-        run: format!("zub -C \"{config}\" \"$@\""),
+        run: format!("zub -C {config} \"$@\""),
         eval: format!(
             "local evaluate\n\
-             evaluate=\"$(zub -C \"{config}\" \"$@\")\" && eval \"${{evaluate}}\""
+             evaluate=\"$(zub -C {config} \"$@\")\" && eval \"${{evaluate}}\""
         ),
     };
     out.push_str(&format!("_{prog}_wrapper() {{\n"));
@@ -42,7 +55,7 @@ pub fn render_init(ctx: &Context, shell: &str, eval_commands: &[Vec<String>]) ->
 
     match shell {
         "bash" => out.push_str(&format!("alias {prog}=_{prog}_wrapper\n")),
-        "zsh" => out.push_str(&format!("{prog}() {{ _{prog}_wrapper $@ }}\n")),
+        "zsh" => out.push_str(&format!("{prog}() {{ _{prog}_wrapper \"$@\"; }}\n")),
         _ => {}
     }
 
@@ -144,8 +157,8 @@ pub fn run(args: &[String], ctx: &Context) -> i32 {
         eprintln!("# the following to {profile}:");
         eprintln!();
         eprintln!(
-            "eval \"$({}/bin/{prog} init -)\"",
-            ctx.identity.root.to_string_lossy()
+            "eval \"$({} init -)\"",
+            shell_quote(&ctx.identity.root.join("bin").join(prog).to_string_lossy())
         );
         eprintln!();
         // Informational, not an error: this is `init`'s default output.
@@ -175,7 +188,7 @@ mod tests {
             index: &cmds,
         };
         let script = render_init(&ctx, "bash", &[]);
-        assert!(script.contains("export PATH=\"${PATH}:/opt/rush/bin\""));
+        assert!(script.contains("export PATH=\"${PATH}:\"'/opt/rush/bin'\n"));
     }
 
     #[test]
@@ -186,7 +199,7 @@ mod tests {
             index: &cmds,
         };
         let script = render_init(&ctx, "bash", &[]);
-        assert!(script.contains("/opt/rush/completions/rush.bash"));
+        assert!(script.contains("source '/opt/rush/completions/rush.bash'\n"));
         assert!(script.contains("alias rush=_rush_wrapper"));
     }
 
@@ -198,8 +211,8 @@ mod tests {
             index: &cmds,
         };
         let script = render_init(&ctx, "zsh", &[]);
-        assert!(script.contains("fpath=($fpath /opt/rush/completions)"));
-        assert!(script.contains("rush() { _rush_wrapper $@ }"));
+        assert!(script.contains("fpath=($fpath '/opt/rush/completions')"));
+        assert!(script.contains("rush() { _rush_wrapper \"$@\"; }"));
     }
 
     fn names(names: &[&str]) -> Vec<Vec<String>> {
@@ -218,7 +231,7 @@ mod tests {
         };
         let script = render_init(&ctx, "bash", &names(&["cd"]));
         assert!(script.contains("case \"${1}\" in\n    'cd')\n      local evaluate\n"));
-        assert!(script.contains("evaluate=\"$(zub -C \"/opt/rush/zub.yml\" \"$@\")\""));
+        assert!(script.contains("evaluate=\"$(zub -C '/opt/rush/zub.yml' \"$@\")\""));
     }
 
     #[test]
@@ -255,7 +268,7 @@ mod tests {
             index: &cmds,
         };
         let script = render_init(&ctx, "bash", &[]);
-        assert!(script.contains("_rush_wrapper() {\n  zub -C \"/opt/rush/zub.yml\" \"$@\"\n}\n"));
+        assert!(script.contains("_rush_wrapper() {\n  zub -C '/opt/rush/zub.yml' \"$@\"\n}\n"));
     }
 
     #[test]
