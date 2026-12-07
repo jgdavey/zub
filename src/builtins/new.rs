@@ -70,30 +70,38 @@ pub fn command_components(words: &[String]) -> Result<Vec<String>, String> {
     Ok(components)
 }
 
-/// The script body for a new subcommand.
+/// The script body for a new subcommand. `usage` is `$0`, which zub expands
+/// to the full command name, so it stays right if the file is renamed or
+/// moved. `summary` and `help` are commented-out YAML inside the front-matter
+/// block: they show the format without a placeholder leaking into `help` (an
+/// undocumented command lists as `(no summary)` until one is written).
 pub fn command_template(program: &str, command: &str) -> String {
     format!(
         "#!/usr/bin/env bash\n\
-         #@ usage: {program} {command}\n\
-         #@ summary: (please add docs here)\n\
-         #@ help: |\n\
-         #@   (add longer optional help here, that\n\
-         #@   can be multi-line and include examples)\n\
+         #@ usage: $0\n\
+         #@ # summary: One line, shown in the `{program} help` command list\n\
+         #@ # help: |\n\
+         #@ #   Longer help, shown by `{program} help {command}`. It can span\n\
+         #@ #   several lines and include examples.\n\
+         set -euo pipefail\n\
          \n\
-         echo \"It was generated\"\n"
+         echo \"TODO: implement {program} {command}\"\n"
     )
 }
 
 /// The script body for a new eval command (`eval: true`). Its stdout is `eval`'d
 /// by the shell, so the stub emits a shell statement rather than running work.
+/// Documented like [`command_template`].
 pub fn eval_template(program: &str, command: &str) -> String {
     format!(
         "#!/usr/bin/env bash\n\
-         #@ usage: {program} {command}\n\
-         #@ summary: (please add docs here)\n\
+         #@ usage: $0\n\
          #@ eval: true\n\
+         #@ # summary: One line, shown in the `{program} help` command list\n\
+         set -euo pipefail\n\
          \n\
-         # stdout from an eval command is eval'd by your shell\n\
+         # The shell integration from `{program} init` evals this command's\n\
+         # stdout, so `{program} {command}` can change the calling shell.\n\
          echo 'cd /some/path'\n"
     )
 }
@@ -190,7 +198,7 @@ mod tests {
         run_in(root.path(), &["greet"]);
         let path = root.path().join("libexec").join("greet");
         let body = fs::read_to_string(&path).unwrap();
-        assert!(body.contains("#@ usage: rush greet"));
+        assert!(body.contains("#@ usage: $0\n"));
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o111,
             0o111
@@ -217,20 +225,27 @@ mod tests {
     }
 
     #[test]
-    fn run_nested_creates_dirs_and_space_joined_usage() {
+    fn run_nested_creates_dirs_and_space_joined_name() {
         let root = tempdir().unwrap();
         run_in(root.path(), &["db/migrate"]);
         let path = root.path().join("libexec").join("db").join("migrate");
         let body = fs::read_to_string(&path).unwrap();
-        assert!(body.contains("#@ usage: rush db migrate"));
+        assert!(body.contains("`rush help db migrate`"));
+        assert!(body.contains("TODO: implement rush db migrate"));
     }
 
     #[test]
-    fn template_uses_program_name_and_command() {
+    fn template_parses_with_usage_only_and_no_placeholder_docs() {
         let t = command_template("rush", "who");
         assert!(t.starts_with("#!/usr/bin/env bash\n"));
-        assert!(t.contains("#@ usage: rush who"));
-        assert!(t.contains("#@ summary:"));
+        // The commented-out keys are visible to the author...
+        assert!(t.contains("#@ # summary:"));
+        assert!(t.contains("#@ # help: |"));
+        // ...but parse to nothing, so no placeholder reaches `help`.
+        let meta = crate::command_meta::try_parse_command_str(&t).unwrap();
+        assert_eq!(meta.usage().as_deref(), Some("$0"));
+        assert_eq!(meta.summary(), None);
+        assert_eq!(meta.help(), None);
     }
 
     #[test]
@@ -249,9 +264,11 @@ mod tests {
     #[test]
     fn eval_template_declares_eval_and_emits_stub() {
         let t = eval_template("rush", "cd");
-        assert!(t.contains("#@ eval: true"));
-        assert!(t.contains("#@ usage: rush cd"));
         assert!(t.contains("echo 'cd /some/path'"));
+        let meta = crate::command_meta::try_parse_command_str(&t).unwrap();
+        assert!(meta.eval());
+        assert_eq!(meta.usage().as_deref(), Some("$0"));
+        assert_eq!(meta.summary(), None);
     }
 
     #[test]

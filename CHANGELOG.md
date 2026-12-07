@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - zub now uses the Rust 2024 edition, so building from source requires Rust 1.88 or later (declared as `rust-version` in `Cargo.toml`). zub's own process environment is no longer modified: the `ZUB_*` and `COMP_*` variables are set only on the child processes it runs.
 - `new` accepts a nested name as separate words (`new db migrate`) as well as a path (`new db/migrate`).
+- `new` generates `usage: $0` instead of hardcoding the program and command name, so the usage line stays correct if the file is renamed or moved. The `summary` and `help` keys are now commented-out examples rather than placeholder text, so a new command lists as `(no summary)` in `help` until you document it. Generated scripts also start with `set -euo pipefail`.
 - `zub-scaffold` writes a `zub.yml` with only `name` set; `version`, `description`, and `command_roots` (with its defaults) appear as commented-out examples. Previously it set `description: your description`, which showed up in `help`. Existing programs are unaffected unless regenerated with `--regenerate`.
 
 ## [0.5.0] - 2026-10-27

@@ -58,7 +58,7 @@ Open improvement opportunities, grouped by who they affect. Items marked
 - [x] The scaffold's placeholder description shows up in `help` as
       `rush - your description`. Leave `description` out, or comment it out,
       in the generated `zub.yml`.
-- [ ] `new` templates hardcode `usage: <program> <command>`; use `$0` so
+- [x] `new` templates hardcode `usage: <program> <command>`; use `$0` so
       renaming or moving the command keeps it correct. Reconsider the
       `(please add docs here)` placeholder summary.
 - [ ] `new` could open `$EDITOR` on the file it creates (perhaps behind a
